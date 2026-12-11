@@ -5,6 +5,7 @@ import re
 from collections import defaultdict
 
 from core.model import Recording
+from plugins.loop_closure.summary import Overview
 
 PAIR = re.compile(r"\b(?:kf_)?pair=(\d+)\s*->\s*(\d+)")
 FIELDS = re.compile(r"(\w+)=([^,\s]+)")
@@ -32,20 +33,22 @@ def analyze(recording: Recording):
     events, batches, raw = [], {}, {}
     pending, decisions = defaultdict(list), defaultdict(list)
     grouped = {}
-    saving = False
+    overview = Overview()
+    trial_lines = defaultdict(list)
 
     def complete(pair, phase, n, fields, accepted):
         old, new = pair
         lines = pending.pop(pair, [])
         lines.append(n)
         shifts, stages = [], {}
-        heading = None
+        heading = center_distance = None
         for idx in lines:
             entry = raw[idx]
             values = dict(FIELDS.findall(entry))
             if "apply adaptive fov target shift" in entry:
                 shifts.append(int(values["detected_target_kf"]))
                 heading = number(values.get("heading_diff_deg"))
+                center_distance = number(values.get("center_distance_after_m"))
             if "loop_match pair=" in entry:
                 stages[values["stage"]] = {
                     "score": number(values.get("score")),
@@ -65,6 +68,7 @@ def analyze(recording: Recording):
             "shifts": shifts,
             "duplicates": 0,
             "heading": heading,
+            "centerDistance": center_distance,
             "stages": stages,
             "reason": reason,
             "match": accepted,
@@ -78,9 +82,8 @@ def analyze(recording: Recording):
         return event
 
     def read(n, line):
-        nonlocal saving
-        if "mode=save_finalization" in line or "map saving to " in line:
-            saving = True
+        overview.observe(n, line)
+        saving = overview.saving
         raw[n] = line
         fields = dict(FIELDS.findall(line))
         m = PAIR.search(line)
@@ -158,6 +161,12 @@ def analyze(recording: Recording):
                     "save": saving,
                 }
             )
+        elif pair and (
+            "loop trial strong evaluation" in line
+            or "loop_pending pair=" in line
+            or "loop arbitration decision" in line
+        ):
+            trial_lines[pair].append(n)
         elif pair and "kf_pair=" in line:
             for token, state in EDGE.items():
                 if token in line:
@@ -184,6 +193,8 @@ def analyze(recording: Recording):
                         "loop_candidates kf=",
                         "[LoopCoverageAudit]",
                         "map saving to ",
+                        "optimize finished, loops:",
+                        "ndt_max_fitness=",
                     )
                 ):
                     read(n, line.rstrip())
@@ -224,6 +235,9 @@ def analyze(recording: Recording):
             e["history"].append(step)
             e["status"] = step["status"]
             e["lines"].append(step["line"])
+        for n in trial_lines[pair]:
+            matches = [e for e in passed[pair] if min(e["lines"] or [0]) <= n]
+            (matches or passed[pair])[-1]["lines"].append(n)
         if pair in recording.edges:
             passed[pair][-1]["level"] = recording.edges[pair]
     for i, e in enumerate(events):
@@ -232,6 +246,7 @@ def analyze(recording: Recording):
         a, b = frames.get(e["old"]), frames.get(e["new"])
         e["yaw"] = round(abs((a.yaw - b.yaw + 180) % 360 - 180), 3) if a and b else None
     return {
+        "overview": overview.summarize(batches),
         "events": events,
         "batches": batches,
         "log": recording.log.name if recording.log else None,

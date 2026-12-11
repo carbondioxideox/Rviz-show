@@ -20,6 +20,7 @@ const p = defineProps<{
   compare: boolean
 }>()
 const emit = defineEmits<{ pick: [Attempt]; jump: [number]; back: [] }>()
+const poseLabel = p.data.format === 'tum' ? '输入轨迹' : '最终图'
 const host = ref<HTMLDivElement>(),
   base = ref<HTMLCanvasElement>(),
   hud = ref<HTMLCanvasElement>()
@@ -428,7 +429,11 @@ function capture() {
   ctx.font = '13px sans-serif'
   ctx.fillStyle = '#dae2ee'
   ctx.fillText(
-    p.data.name + '  /  ' + (p.compare ? '双帧 · 最终图位姿' : '最终图') + '  /  KF ' + p.frame.id,
+    p.data.name +
+      '  /  ' +
+      (p.compare ? '双帧 · ' + poseLabel + '位姿' : poseLabel) +
+      '  /  KF ' +
+      p.frame.id,
     18,
     27,
   )
@@ -500,11 +505,13 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <span class="muted viewText" v-if="!compare"
-        >{{ count.toLocaleString('en-US') }} 点 · 最终图{{ cpu ? ' · CPU' : '' }}</span
+        >{{ count.toLocaleString('en-US') }} 点 · {{ poseLabel }}{{ cpu ? ' · CPU' : '' }}</span
       >
       <button v-else class="button" @click="emit('back')"><ArrowLeft />全图</button>
     </div>
-    <div v-if="compare" class="compareNote">橙 · 历史帧　青 · 当前帧　|　单帧点云按最终图位姿叠加</div>
+    <div v-if="compare" class="compareNote">
+      橙 · 历史帧　青 · 当前帧　|　单帧点云按{{ poseLabel }}位姿叠加
+    </div>
     <div class="mapKey" v-if="enabled && !compare && (orientation || loggedOnly)">
       <i class="dot"></i>{{ orientation || '全部方向' }} · {{ triggers.length }} 个配准帧{{
         loggedOnly ? ' · 仅 FOV' : ''

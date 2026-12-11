@@ -22,3 +22,4 @@ class Recording:
     log: Path | None
     global_map: Path | None
     clouds: dict[int, Path]
+    format: str = "slam3d"

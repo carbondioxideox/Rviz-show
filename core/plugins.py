@@ -3,9 +3,10 @@
 import json
 from pathlib import Path
 
+from adapters import portable
 from plugins.loop_closure.parse import analyze
 
-PARSERS = {"loop_closure": analyze}
+PARSERS = {"loop_closure": {"slam3d": analyze, "tum": portable.analyze}}
 
 
 def discover():

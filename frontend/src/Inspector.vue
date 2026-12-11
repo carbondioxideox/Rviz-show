@@ -46,7 +46,7 @@ const canCompare = computed(
       <div class="row">
         <span
           class="muted"
-          :title="e.heading != null ? '按日志 FOV 方向差分类' : '未记录 FOV 方向差，按最终图航向差估算'"
+          :title="e.heading != null ? '按日志 FOV 方向差分类' : '未记录 FOV 方向差，按位姿航向差估算'"
           >{{ phases[e.phase] }} · {{ direction(e) }}{{ direction(e) === '未知' ? '' : '回环'
           }}{{ e.heading == null && e.yaw != null ? '（估算）' : '' }}</span
         >
@@ -89,7 +89,15 @@ const canCompare = computed(
         <span>FOV 方向差</span><code>{{ fmt(e.heading, 2) }}{{ e.heading != null ? '°' : '' }}</code>
       </div>
       <div class="metric">
-        <span>最终图航向差</span><code>{{ fmt(e.yaw, 2) }}{{ e.yaw != null ? '°' : '' }}</code>
+        <span>{{ data.format === 'tum' ? '轨迹' : '最终图' }}航向差</span
+        ><code>{{ fmt(e.yaw, 2) }}{{ e.yaw != null ? '°' : '' }}</code>
+      </div>
+      <div
+        v-if="e.centerDistance != null"
+        class="metric"
+        title="日志中的换帧后估计视场中心距离，不代表真实重叠面积"
+      >
+        <span>换帧后视场中心距</span><code>{{ fmt(e.centerDistance, 2) }} m</code>
       </div>
       <div class="metric">
         <span>重叠预检命中</span><code>{{ e.hit || '—' }}</code>
@@ -134,7 +142,8 @@ const canCompare = computed(
         }}<span v-if="e.duplicates">，去重 {{ e.duplicates }}</span>
       </div>
       <div v-if="e.stages.ndt" class="flow">
-        NDT {{ e.stages.ndt.converged ? '收敛' : '未收敛'
+        NDT
+        {{ e.stages.ndt.converged == null ? '收敛状态未知' : e.stages.ndt.converged ? '收敛' : '未收敛'
         }}<span v-if="fine"> · Surfel {{ fine.converged ? '收敛' : '未收敛' }}</span>
       </div>
       <div
@@ -152,7 +161,7 @@ const canCompare = computed(
       <div v-if="e.level != null" class="flow">最终图约束 · level {{ e.level }}</div>
       <div class="actions">
         <button class="button" @click="$emit('log')" :disabled="!e.lines.length">
-          <ScrollText />原始日志
+          <ScrollText />{{ data.format === 'tum' ? '原始记录' : '原始日志' }}
         </button>
         <button class="button accent" :disabled="!canCompare" @click="$emit('compare')">
           <Box />{{ compare ? '返回全图' : '双帧点云' }}
@@ -168,14 +177,14 @@ const canCompare = computed(
           ? '本帧有其他方向或来源的记录，已被筛选。'
           : data.plugins.loop_closure.log
             ? '此帧没有可关联的回环明细。'
-            : '未发现运行日志，仅显示最终图。'
+            : '未提供回环记录，无法判断检索与匹配状态。'
       }}
     </p>
   </section>
   <section>
     <details :open="!e">
       <summary class="row">
-        关键帧位姿 · 最终图
+        关键帧位姿 · {{ data.format === 'tum' ? '输入轨迹' : '最终图' }}
         <div class="grow"></div>
         <ChevronDown />
       </summary>

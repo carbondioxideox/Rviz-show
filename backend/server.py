@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from adapters import pcd, slam3d
+from adapters import pcd, reader
 from core.plugins import PARSERS, discover
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,7 +43,7 @@ async def local_only(request: Request, call_next):
 
 @app.get("/api/health")
 def health():
-    return {"app": "slam-analyzer", "version": "0.1.0"}
+    return {"app": "slam-analyzer", "version": "0.1.2"}
 
 
 class OpenRequest(BaseModel):
@@ -53,7 +53,7 @@ class OpenRequest(BaseModel):
 class Session:
     def __init__(self, path):
         self.id = secrets.token_hex(8)
-        self.data = slam3d.load(path)
+        self.data = reader.load(path)
         focus = DEFAULT.with_name("initial_kf")
         self.focus = (
             focus.read_text().strip()
@@ -66,7 +66,7 @@ class Session:
         self.raw = {}
         for manifest in discover():
             key = manifest["id"]
-            model, self.raw[key] = PARSERS[key](self.data)
+            model, self.raw[key] = PARSERS[key][self.data.format](self.data)
             self.plugins[key] = {**manifest, **model}
 
     def describe(self):
@@ -75,6 +75,7 @@ class Session:
             "id": self.id,
             "focus": self.focus,
             "name": d.name,
+            "format": d.format,
             "version": d.version,
             "directory": str(d.root),
             "frames": [asdict(f) for f in d.frames],

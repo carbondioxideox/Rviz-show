@@ -24,6 +24,10 @@ const recent = computed(() =>
   prior.value.slice(-12).flatMap((f) => (p.groups.get(f.id) ?? []).map((e) => ({ f, e }))),
 )
 const noEvent = computed(() => {
+  if (p.data.format === 'tum')
+    return plugin.events.some((e) => e.new === p.frame.id)
+      ? '本帧记录已被筛选。'
+      : '未提供本帧的回环记录，无法推断检索过程。'
   if (!plugin.log) return '未载入运行日志，无法判断是否触发主检。'
   if (plugin.events.some((e) => e.new === p.frame.id)) return '本帧有记录，当前方向或来源筛选未命中。'
   if (batch.value) return '本帧仅有批次汇总，缺少配准明细。'
@@ -50,7 +54,9 @@ watch(
       <span v-if="batch" :title="'主检汇总来自第 ' + batch.line + ' 行，不受方向筛选影响'"
         >整帧主检　候选 {{ batch.total }}　配准 {{ batch.entered }}　通过 {{ batch.accepted }}</span
       >
-      <span v-else-if="current.length">未见主检汇总</span>
+      <span v-else-if="current.length">{{
+        data.format === 'tum' ? '通用记录 · ' + current.length + ' 条' : '未见主检汇总'
+      }}</span>
       <div class="grow"></div>
       <button :disabled="!prior.length" @click="emit('jump', prior.at(-1)!.id)" title="上一处配准">
         <ChevronLeft />上一处

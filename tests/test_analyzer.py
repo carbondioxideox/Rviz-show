@@ -32,7 +32,7 @@ class ParserTests(unittest.TestCase):
     def test_resolved_duplicates_never_overwrite_the_real_score(self):
         model, raw = (
             parse("""apply adaptive fov target shift, detected_target_kf=0, shifted_target_kf=1, source_kf=2, heading_diff_deg=165
-apply adaptive fov target shift, detected_target_kf=4, shifted_target_kf=1, source_kf=2, heading_diff_deg=165
+apply adaptive fov target shift, detected_target_kf=4, shifted_target_kf=1, source_kf=2, heading_diff_deg=165, center_distance_after_m=0.33
 loop_match pair=1->2 stage=ndt score=0.1 converged=1
 candi pair=1->2 result=reject score=0.3/0.6 reason=normal_aware_score_below_threshold
 candi pair=1->2 result=reject score=0/0.6 reason=resolved_pair_duplicate_before_match
@@ -40,6 +40,7 @@ loop_candidates kf=2 total=2 entered=1 accepted=0""")
         )
         (event,) = model["events"]
         self.assertEqual(event["shifts"], [0, 4])
+        self.assertEqual(event["centerDistance"], 0.33)
         self.assertEqual(event["duplicates"], 1)
         self.assertEqual((event["score"], event["threshold"]), (0.3, 0.6))
         self.assertEqual((event["heading"], event["yaw"]), (165, 2))

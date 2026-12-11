@@ -56,7 +56,7 @@ const cursor = ref(
     indexes.get(query === null ? first?.new : Number(query)) ?? indexes.get(first?.new) ?? 0,
   ),
   choice = ref<number | undefined>(first?.id)
-const enabled = ref(true),
+const enabled = ref(props.data.format !== 'tum' || events.length > 0),
   left = ref(true),
   right = ref(true),
   compare = ref(false),
@@ -196,7 +196,7 @@ defineExpose({ capture: () => scene.value?.capture(), pause })
         <div class="file" :title="data.directory">
           <div class="row">
             <i class="dot"></i><strong>{{ data.name }}</strong
-            ><span class="tag">SLAM3D</span>
+            ><span class="tag">{{ data.format === 'tum' ? 'TUM' : 'SLAM3D' }}</span>
           </div>
           <div class="sub">
             {{ frames.length.toLocaleString('en-US') }} 关键帧<span>·</span>{{ clock(duration) }}
@@ -252,7 +252,7 @@ defineExpose({ capture: () => scene.value?.capture(), pause })
             </button>
           </div>
           <div class="directionSummary">
-            <label title="只保留有日志方向差的帧对，排除按最终图估算的方向"
+            <label title="只保留有日志方向差的帧对，排除按位姿估算的方向"
               ><input
                 type="checkbox"
                 :checked="loggedOnly"

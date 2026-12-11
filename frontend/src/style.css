@@ -1238,3 +1238,28 @@ details[open] summary {
     padding-block: 10px;
   }
 }
+.analysis {
+  container-type: inline-size;
+}
+@container (max-width: 705px) {
+  .tabs {
+    gap: 12px;
+    padding-inline: 10px;
+  }
+  .tabs .info {
+    display: none;
+  }
+}
+@container (max-width: 560px) {
+  .tabs button:not(:last-child) svg.lucide {
+    display: none;
+  }
+  .tabs {
+    overflow-x: auto;
+    gap: 10px;
+  }
+  .tabs button {
+    flex: none;
+    font-size: 12px;
+  }
+}

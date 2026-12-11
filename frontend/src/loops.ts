@@ -24,7 +24,13 @@ export function triggerFrames(frames: Frame[], groups: Map<number, Attempt[]>) {
 export function angleLabel(e: Attempt) {
   const a = e.heading ?? e.yaw
   if (a == null) return '方向未知'
-  return direction(e) + ' ' + fmt(a, 2) + '° · ' + (e.heading != null ? 'FOV 日志' : '最终图估算')
+  return (
+    direction(e) +
+    ' ' +
+    fmt(a, 2) +
+    '° · ' +
+    (e.heading != null ? 'FOV 日志' : (e.poseSource ?? '最终图') + '估算')
+  )
 }
 
 export function outcome(e: Attempt) {
@@ -60,7 +66,10 @@ export function trace(e: Attempt) {
     )
   const ndt = e.stages.ndt
   const fine = e.stages.normal_gated_surfel ?? e.stages.surfel
-  if (ndt) parts.push('NDT ' + fmt(ndt.score) + (ndt.converged ? ' 收敛' : ' 未收敛'))
+  if (ndt)
+    parts.push(
+      'NDT ' + fmt(ndt.score) + (ndt.converged == null ? '' : ndt.converged ? ' 收敛' : ' 未收敛'),
+    )
   if (fine) parts.push('Surfel ' + (fine.converged ? '收敛' : '未收敛'))
   return parts.join('  ·  ')
 }

@@ -1,5 +1,5 @@
 export type Frame = { id: number; time: number; p: number[]; q: number[]; yaw: number; cloud: boolean }
-export type Stage = { score: number | null; converged: boolean; ms: number | null }
+export type Stage = { score: number | null; converged: boolean | null; ms: number | null }
 export const states: Record<string, string> = {
   active: '已生效',
   suspended: '已挂起',
@@ -25,6 +25,7 @@ export const colors: Record<string, string> = {
   unknown: '#95a8c4',
 }
 export const phases: Record<string, string> = {
+  unspecified: '阶段未标注',
   online: '在线主检',
   audit: '在线补查',
   save: '保存补查',
@@ -51,7 +52,9 @@ export type Attempt = {
   score: number | null
   threshold: number | null
   yaw: number | null
+  poseSource?: string
   heading: number | null
+  centerDistance?: number | null
   shifts: number[]
   reason: string
   hit?: string
@@ -67,6 +70,7 @@ export type Attempt = {
 export type Dataset = {
   id: string
   focus?: string
+  format: 'tum' | 'slam3d'
   directory: string
   name: string
   version: string
@@ -78,6 +82,13 @@ export type Dataset = {
       version: string
       events: Attempt[]
       log: string | null
+      overview?: {
+        online: { line: number; active: number; edges: number } | null
+        save: { line: number; active: number; edges: number } | null
+        counts: Record<string, number>
+        verified: number
+        ndtLimit: number | null
+      }
       batches: Record<number, { total: number; entered: number; accepted: number; line: number }>
     }
   }

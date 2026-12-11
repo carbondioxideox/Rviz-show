@@ -21,3 +21,8 @@ data/
 maps/
 
 .ruff_cache/
+
+# Local portable datasets
+*.tum
+trajectory.txt
+loops.jsonl

@@ -46,7 +46,7 @@ onMounted(() => open(true))
 <template>
   <header>
     <img src="/mark.svg" width="31" height="31" alt="" /><b>SLAM Analyzer</b
-    ><span class="version">v0.1.1</span>
+    ><span class="version">v0.1.2</span>
     <div class="divider"></div>
     <button class="source" @click="dialog" :title="dataset?.directory">
       <FolderOpen />{{ dataset?.name || '选择数据目录' }}
@@ -65,7 +65,11 @@ onMounted(() => open(true))
         <div class="grow"></div>
         <button v-if="dataset" type="button" @click="show = false" aria-label="关闭"><X /></button>
       </div>
-      <p>选择含地图和运行日志的 SLAM3D 目录。也可直接打开包含 graph/graph.json 的地图文件夹。</p>
+      <p>选择 SLAM3D 建图目录，或含 trajectory.tum 的通用数据目录。也可粘贴 TUM 轨迹文件的绝对路径。</p>
+      <p class="muted">
+        通用轨迹每行填写秒时间戳、XYZ 和四元数 xyzw。目录可搭配 global.pcd、clouds/ 和
+        loops.jsonl。只有轨迹时不会推断回环。
+      </p>
       <div class="row">
         <input
           v-model="path"

@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import {
   ChartNoAxesCombined,
+  ChartBar,
   Logs,
   ListFilter,
   ChevronDown,
@@ -20,6 +21,7 @@ import {
   type Dataset,
   type Frame,
 } from './model'
+import Overview from './Overview.vue'
 import Terminal from './Terminal.vue'
 import { angleLabel } from './loops'
 const p = defineProps<{
@@ -41,9 +43,11 @@ const tabs = [
   { text: '事件列表', icon: ListFilter },
   { text: '原始日志', icon: Logs },
   { text: '回环终端', icon: SquareTerminal },
+  { text: '全程概览', icon: ChartBar },
 ]
-const tab = ref(3),
-  expanded = ref(false),
+const overviewRequested = new URLSearchParams(location.search).get('panel') === 'overview'
+const tab = ref(overviewRequested ? 4 : 3),
+  expanded = ref(overviewRequested),
   status = ref(''),
   phase = ref('')
 const details = ref<{ n: number; text: string }[]>([]),
@@ -68,10 +72,15 @@ const markers = computed(() =>
     .filter((e) => p.selected?.id !== e.id)
     .concat(p.selected?.score != null ? [p.selected] : []),
 )
+function setTab(i: number) {
+  if (i === 4) expanded.value = true
+  else if (tab.value === 4) expanded.value = false
+  tab.value = i
+}
 function showEvents(key: string) {
   status.value = key
   phase.value = ''
-  tab.value = 1
+  setTab(1)
   if (list.value) list.value.scrollTop = 0
 }
 function showLogs() {
@@ -81,7 +90,7 @@ function showLogs() {
 function showTerminal() {
   status.value = ''
   phase.value = ''
-  tab.value = 3
+  setTab(3)
 }
 function openEvidence(e: Attempt) {
   emit('pick', e)
@@ -110,7 +119,7 @@ watch([() => p.selected?.id, tab], async ([id, t], _, clean) => {
 <template>
   <div class="analysis" :class="{ expanded, terminalMode: tab === 3 }">
     <div class="tabs row">
-      <button v-for="i in [3, 0, 1, 2]" :class="{ on: tab === i }" @click="tab = i">
+      <button v-for="i in [3, 4, 0, 1, 2]" :class="{ on: tab === i }" @click="setTab(i)">
         <component :is="tabs[i].icon" />{{ tabs[i].text }}
       </button>
       <div class="grow"></div>
@@ -162,7 +171,7 @@ watch([() => p.selected?.id, tab], async ([id, t], _, clean) => {
         <select
           :value="orientation"
           @change="emit('direction', ($event.target as HTMLSelectElement).value)"
-          title="优先采用 FOV 方向差，否则取最终图航向差。同向 ≤ 30°，反向 ≥ 150°。"
+          title="优先采用 FOV 方向差，否则取位姿航向差。同向 ≤ 30°，反向 ≥ 150°。"
           aria-label="筛选方向"
         >
           <option value="">全部方向</option>
@@ -188,6 +197,7 @@ watch([() => p.selected?.id, tab], async ([id, t], _, clean) => {
         <p v-if="!filtered.length" class="muted">没有符合条件的记录</p>
       </div>
     </template>
+    <Overview v-else-if="tab === 4" :data="data" />
     <Terminal
       v-else-if="tab === 3"
       :data="data"
