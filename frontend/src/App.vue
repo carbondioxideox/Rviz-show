@@ -46,7 +46,7 @@ onMounted(() => open(true))
 <template>
   <header>
     <img src="/mark.svg" width="31" height="31" alt="" /><b>SLAM Analyzer</b
-    ><span class="version">v0.1</span>
+    ><span class="version">v0.1.1</span>
     <div class="divider"></div>
     <button class="source" @click="dialog" :title="dataset?.directory">
       <FolderOpen />{{ dataset?.name || '选择数据目录' }}

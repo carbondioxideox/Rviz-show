@@ -10,6 +10,10 @@ const p = defineProps<{
   frame: Frame
   selected?: Attempt
   layers: Layers
+  events: Attempt[]
+  triggers: Frame[]
+  orientation: string
+  loggedOnly: boolean
   enabled: boolean
   size: number
   opacity: number
@@ -354,9 +358,16 @@ function draw() {
         }
     }
     if (p.enabled)
-      for (const e of p.data.plugins.loop_closure.events) {
+      for (const e of p.events) {
         if (p.layers[e.status] && p.selected?.id !== e.id) arc(e)
       }
+    if (p.enabled && (p.orientation || p.loggedOnly)) {
+      for (const f of p.triggers) {
+        const v = pointById.get(f.id)!
+        dot(v, 3.6, '#07191f')
+        dot(v, 2.3, '#63f3e4')
+      }
+    }
     if (p.selected) arc(p.selected, true)
   }
   const now = pointById.get(p.frame.id)!,
@@ -386,6 +397,17 @@ function click(e: PointerEvent) {
     if (d < dist) {
       dist = d
       hit = part.e
+    }
+  }
+  if (p.enabled && (p.orientation || p.loggedOnly)) {
+    let nearest = 5
+    for (const f of p.triggers) {
+      const d = pointById.get(f.id)!.distanceTo(v)
+      if (d < nearest) {
+        nearest = d
+        index = p.data.frames.indexOf(f)
+        hit = undefined
+      }
     }
   }
   if (hit) emit('pick', hit)
@@ -450,6 +472,7 @@ watch(
     if (p.compare || prior[0] !== p.compare) fit(view.value)
   },
 )
+watch(() => [p.events, p.orientation, p.loggedOnly], schedule)
 watch(() => [p.frame, p.selected, p.enabled, p.layers, p.size, p.opacity], schedule, { deep: true })
 onBeforeUnmount(() => {
   disposed = true
@@ -482,6 +505,11 @@ onBeforeUnmount(() => {
       <button v-else class="button" @click="emit('back')"><ArrowLeft />全图</button>
     </div>
     <div v-if="compare" class="compareNote">橙 · 历史帧　青 · 当前帧　|　单帧点云按最终图位姿叠加</div>
+    <div class="mapKey" v-if="enabled && !compare && (orientation || loggedOnly)">
+      <i class="dot"></i>{{ orientation || '全部方向' }} · {{ triggers.length }} 个配准帧{{
+        loggedOnly ? ' · 仅 FOV' : ''
+      }}
+    </div>
     <div class="tools">
       <button title="重置视角" @click="fit()"><Focus /></button>
       <button title="聚焦选中帧" @click="fit(view, true)"><LocateFixed /></button>

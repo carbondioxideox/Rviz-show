@@ -25,6 +25,7 @@ const p = defineProps<{
   frame: Frame
   data: Dataset
   attempts: Attempt[]
+  filteredOut: boolean
   selected?: Attempt
   enabled: boolean
   compare: boolean
@@ -46,7 +47,8 @@ const canCompare = computed(
         <span
           class="muted"
           :title="e.heading != null ? '按日志 FOV 方向差分类' : '未记录 FOV 方向差，按最终图航向差估算'"
-          >{{ phases[e.phase] }} · {{ direction(e) }}{{ direction(e) === '未知' ? '' : '回环' }}</span
+          >{{ phases[e.phase] }} · {{ direction(e) }}{{ direction(e) === '未知' ? '' : '回环'
+          }}{{ e.heading == null && e.yaw != null ? '（估算）' : '' }}</span
         >
         <div class="grow"></div>
         <span class="badge" :style="{ color: colors[e.status] }"><i></i>{{ states[e.status] }}</span>
@@ -99,8 +101,9 @@ const canCompare = computed(
         <div class="row">
           匹配得分
           <div class="grow"></div>
-          <strong :style="{ color: colors[e.status] }">{{ fmt(e.score) }}</strong
-          ><span> / {{ fmt(e.threshold) }}</span>
+          <strong :style="{ color: colors[e.status] }">{{ fmt(e.score) }}</strong><span>
+            / {{ fmt(e.threshold) }}</span
+          >
         </div>
         <div class="bar">
           <i
@@ -161,7 +164,11 @@ const canCompare = computed(
     <h2>KF {{ frame.id }}</h2>
     <p v-if="enabled" class="muted">
       {{
-        data.plugins.loop_closure.log ? '此帧没有可关联的回环明细。' : '未发现运行日志，仅显示最终图。'
+        filteredOut
+          ? '本帧有其他方向或来源的记录，已被筛选。'
+          : data.plugins.loop_closure.log
+            ? '此帧没有可关联的回环明细。'
+            : '未发现运行日志，仅显示最终图。'
       }}
     </p>
   </section>

@@ -22,6 +22,7 @@ import {
   PanelRightClose,
 } from 'lucide-vue-next'
 import { clock, colors, states, type Attempt, type Dataset, type Layers } from './model'
+import { directions, selectAttempts, groupByFrame, triggerFrames } from './loops'
 import Scene from './Scene.vue'
 import Inspector from './Inspector.vue'
 import Analysis from './Analysis.vue'
@@ -32,14 +33,20 @@ const {
 } = props.data
 const events = plugin.events
 const indexes = new Map(frames.map((f, i) => [f.id, i]))
-const byFrame = new Map<number, Attempt[]>()
-for (const e of events) {
-  if (!byFrame.has(e.new)) byFrame.set(e.new, [])
-  byFrame.get(e.new)!.push(e)
-}
-const summary = Object.keys(states)
-  .map((key) => ({ key, count: events.filter((e) => e.status === key).length }))
-  .filter((s) => s.count)
+const params = new URLSearchParams(location.search)
+const orientation = ref(directions.find((s) => s === params.get('direction')) ?? '')
+const loggedOnly = ref(params.get('fov') === '1')
+const visible = computed(() => selectAttempts(events, orientation.value, loggedOnly.value))
+const byFrame = computed(() => groupByFrame(visible.value))
+const triggers = computed(() => triggerFrames(frames, byFrame.value))
+const filteredOut = computed(
+  () => !attempts.value.length && events.some((e) => e.new === frame.value.id),
+)
+const summary = computed(() =>
+  Object.keys(states)
+    .map((key) => ({ key, count: visible.value.filter((e) => e.status === key).length }))
+    .filter((s) => s.count),
+)
 const query = new URLSearchParams(location.search).get('kf') ?? props.data.focus ?? null
 const first =
   events.find((e) => query !== null && e.new === Number(query)) ??
@@ -56,7 +63,7 @@ const enabled = ref(true),
   pointSize = ref(1.65),
   opacity = ref(0.78)
 const frame = computed(() => frames[cursor.value])
-const attempts = computed(() => (enabled.value ? (byFrame.get(frame.value.id) ?? []) : []))
+const attempts = computed(() => (enabled.value ? (byFrame.value.get(frame.value.id) ?? []) : []))
 const selected = computed(() => attempts.value.find((e) => e.id === choice.value) ?? attempts.value[0])
 const layers = reactive<Layers>({
   map: props.data.globalMap,
@@ -92,7 +99,7 @@ function pause() {
 }
 function selectIndex(i: number, e?: Attempt) {
   cursor.value = Math.min(frames.length - 1, Math.max(i, 0))
-  choice.value = e?.id ?? byFrame.get(frame.value.id)?.[0]?.id
+  choice.value = e?.id ?? byFrame.value.get(frame.value.id)?.[0]?.id
   elapsed.value = frame.value.time - start
   kf.value = String(frame.value.id)
   warning.value = ''
@@ -154,11 +161,22 @@ function step(n: number) {
   selectIndex(cursor.value + n)
 }
 function inspect(status: string) {
-  const e = events.find((x) => x.status === status)
+  const e = visible.value.find((x) => x.status === status)
   if (e) {
     pick(e)
     analysis.value?.showEvents(status)
   }
+}
+function filterDirection(value: string, strict = loggedOnly.value, terminal = true) {
+  pause()
+  orientation.value = value
+  loggedOnly.value = strict
+  compare.value = false
+  if (!attempts.value.length) {
+    const target = visible.value.find((e) => e.heading != null) ?? visible.value[0]
+    if (target) pick(target)
+  }
+  if (terminal) analysis.value?.showTerminal()
 }
 watch(enabled, () => {
   compare.value = false
@@ -215,6 +233,34 @@ defineExpose({ capture: () => scene.value?.capture(), pause })
           </button>
         </div>
         <template v-if="enabled">
+          <div class="directions" aria-label="回环方向">
+            <button
+              v-for="d in directions.slice(0, 4)"
+              :aria-pressed="orientation === d"
+              @click="filterDirection(d)"
+              :title="
+                d === '同向'
+                  ? '方向差 ≤ 30°'
+                  : d === '反向'
+                    ? '方向差 ≥ 150°'
+                    : d === '斜向'
+                      ? '30° ＜ 方向差 ＜ 150°'
+                      : '不限方向'
+              "
+            >
+              {{ d || '全部' }}
+            </button>
+          </div>
+          <div class="directionSummary">
+            <label title="只保留有日志方向差的帧对，排除按最终图估算的方向"
+              ><input
+                type="checkbox"
+                :checked="loggedOnly"
+                @change="filterDirection(orientation, !loggedOnly)"
+              />仅 FOV 日志</label
+            ><span>{{ visible.length }} 条</span>
+          </div>
+          <p v-if="!visible.length && events.length" class="muted">当前筛选无匹配记录</p>
           <div class="layer" v-for="{ key, count } in summary" :key="key">
             <button class="statusRow" :title="'筛选' + states[key]" @click="inspect(key)">
               <i class="stroke" :style="{ color: colors[key] }"></i>{{ states[key] }}
@@ -270,6 +316,10 @@ defineExpose({ capture: () => scene.value?.capture(), pause })
           :frame="frame"
           :selected="selected"
           :layers="layers"
+          :events="visible"
+          :orientation="orientation"
+          :logged-only="loggedOnly"
+          :triggers="triggers"
           :enabled="enabled"
           :size="pointSize"
           :opacity="opacity"
@@ -320,6 +370,14 @@ defineExpose({ capture: () => scene.value?.capture(), pause })
       <Analysis
         v-if="enabled"
         ref="analysis"
+        :events="visible"
+        :groups="byFrame"
+        :triggers="triggers"
+        :orientation="orientation"
+        :logged-only="loggedOnly"
+        :playing="playing"
+        @direction="filterDirection($event, loggedOnly, false)"
+        @jump="jump"
         :data="data"
         :selected="selected"
         :frame="frame"
@@ -336,6 +394,7 @@ defineExpose({ capture: () => scene.value?.capture(), pause })
         :frame="frame"
         :data="data"
         :attempts="attempts"
+        :filtered-out="filteredOut"
         :selected="selected"
         :compare="compare"
         :enabled="enabled"
