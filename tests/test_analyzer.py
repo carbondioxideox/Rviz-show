@@ -106,6 +106,27 @@ loop edge promoted to active, kf_pair=2 -> 3
         self.assertIsNone(e["match"])
         self.assertFalse(e["lines"])
 
+    def test_trace_budget_does_not_report_placeholder_score(self):
+        model, raw = parse("""lc0529 search source_kf=3 status=selected eligible=3 kept=2 ids=1,2, pool=0,1,2,
+loop_match pair=1->3 stage=ndt score=0.127301 converged=1
+loop_match pair=1->3 stage=normal_gated_surfel score=0.473487 converged=1 valid=0.546868 rmse=0.0903553
+lc0529 budget source_kf=3 stop_at_index=1 pending=1 reason=batch_time_limit
+lc0529 match source_kf=3 detected=1 target=1 index=0 entered=1 result=reject reason=normal_aware_score_below_threshold score=0.47349 threshold=0.55000
+candi pair=1->3 result=reject score=0.473/0.550 reason=normal_aware_score_below_threshold
+lc0529 match source_kf=3 detected=2 target=2 index=1 entered=0 result=unresolved reason=none
+candi pair=2->3 result=reject score=0/0.55 reason=none
+loop_candidates kf=3 total=2 entered=1 accepted=0
+lc0529 search source_kf=4 status=skipped reason=success_cooldown last=3""")
+        a, b = model["events"]
+        self.assertEqual((a["status"], a["score"]), ("rejected", 0.47349))
+        self.assertEqual(a["stages"]["normal_gated_surfel"]["metrics"]["valid"], 0.546868)
+        self.assertEqual((b["status"], b["score"], b["match"]), ("unattempted", None, None))
+        self.assertEqual(b["reason"], "batch_time_limit")
+        self.assertIn(4, b["lines"])
+        self.assertEqual(model["searches"][3]["pool"], [0, 1, 2])
+        self.assertEqual(model["searches"][4]["reason"], "success_cooldown")
+        self.assertIn("status=skipped", raw[model["searches"][4]["line"]])
+
     def test_no_map(self):
         with self.assertRaises(ValueError):
             load(str(Path(__file__).parent))

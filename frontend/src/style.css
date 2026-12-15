@@ -446,7 +446,7 @@ input[type='range']::-webkit-slider-thumb {
   background: radial-gradient(ellipse at 50% 46%, #152333, #0a111a 80%);
 }
 .space,
-canvas {
+.space > canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1263,3 +1263,48 @@ details[open] summary {
     font-size: 12px;
   }
 }
+
+.diagnostic-workspace {
+  height: calc(100dvh - 60px);
+  overflow: auto;
+  padding: clamp(12px, 2vw, 28px);
+  max-width: 1680px;
+  margin-inline: auto;
+  min-width: 0;
+}
+.diag-hero {display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.diag-hero h1 {margin:4px 0;font-size:clamp(20px,2.5vw,32px);overflow-wrap:anywhere}
+.diag-kicker {font-size:13px;color:var(--teal)}
+.diag-badge {border:1px solid #3b685f;border-radius:6px;color:#97ead9;padding:7px 12px}
+.diag-grid {display:grid;grid-template-columns:minmax(210px,280px) minmax(0,1fr);gap:13px;align-items:start}
+.diag-card {background:#131e2a;border:1px solid #2c3d50;border-radius:9px;padding:14px;min-width:0}
+.diag-card h2 {margin-bottom:7px}
+.diag-caption {font-size:12px;margin-bottom:9px}
+.topic-item {display:grid;justify-items:start;width:100%;white-space:normal;text-align:left;background:#162635;border:1px solid #2b4051;padding:9px;margin:6px 0;gap:3px;overflow-wrap:anywhere}
+.topic-item strong {font-size:13px}
+.topic-item small {color:#abbfce}
+.topic-item span {font-variant-numeric:tabular-nums}
+.topic-item.on,.diag-tabs button[aria-pressed='true'],header button[aria-pressed='true'] {color:#9aeedc;background:#1e3a45;border-color:#3e7b7b}
+.diag-tabs,.bag-time {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.diag-tabs button {padding:7px 10px;border:1px solid #34485a}
+.bag-time input[type='range'] {flex:1;min-width:100px;accent-color:var(--teal)}
+.bag-time input[type='number'],.bag-time select,.diag-card select {border:1px solid #405469;background:#142435;color:#eaf5fd;border-radius:5px;padding:6px 7px;max-width:100%}
+.diag-detail {margin-top:12px;display:grid;gap:9px;min-width:0}
+.diag-metrics {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px 0}
+.diag-metrics>div {display:flex;flex-direction:column;border-left:2px solid #3e6176;padding-left:9px;overflow-wrap:anywhere}
+.diag-metrics small {color:#a7bdd1}
+.diag-table {width:100%;border-collapse:collapse;font-size:13px;margin:8px 0;table-layout:auto}
+.diag-table th,.diag-table td {padding:7px 8px;border-bottom:1px solid #2e4150;text-align:left;overflow-wrap:anywhere}
+.diag-table th {color:#a7bdd1;font-weight:600}
+.diag-table code {font-size:11px}
+.diag-error {border:1px solid #754d56;color:#ffb6b9;padding:8px 12px;margin:8px 0;border-radius:6px}
+.imu-charts,.metric-charts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.imu-charts section,.metric-charts section,.stage-values section {background:#142333;padding:10px;border-radius:6px;min-width:0}
+.imu-charts h3,.metric-charts h3,.stage-values h3 {font-size:14px;margin:0 0 8px;overflow-wrap:anywhere}
+.imu-row {display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:8px;align-items:center}
+.inspector-log {background:#0b1722;border:1px solid #273c4d;max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#bed5e8;padding:10px}
+.stage-panel>p {margin:6px 0 12px}
+.stage-values {grid-template-columns:repeat(2,minmax(0,1fr));margin-block:10px}
+.diag-value {display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:5px 0;overflow-wrap:anywhere;border-bottom:1px solid #2b4051}
+@media(max-width:880px){.bag-grid,.diag-grid{grid-template-columns:minmax(0,1fr)}.topic-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.topic-list>h2,.topic-list>p,.topic-list>details{grid-column:1/-1}.stage-values{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:580px){header{padding-inline:6px;gap:4px}header .version,header .source,header .divider{display:none}.imu-charts,.metric-charts,.stage-values{grid-template-columns:minmax(0,1fr)}.diag-table td,.diag-table th{padding:4px;font-size:11px}}

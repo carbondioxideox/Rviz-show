@@ -18,7 +18,8 @@ export function groupByFrame(events: Attempt[]) {
 
 // Plot the sensor frame of the attempt. Audit and graph decisions can be much later.
 export function triggerFrames(frames: Frame[], groups: Map<number, Attempt[]>) {
-  return frames.filter((f) => groups.get(f.id)?.some((e) => e.phase !== 'graph'))
+  return frames.filter((f) => groups.get(f.id)?.some((e) => e.phase !== 'graph' &&
+    e.entered !== false && e.status !== 'unattempted' && e.status !== 'precheck'))
 }
 
 export function angleLabel(e: Attempt) {
@@ -34,6 +35,8 @@ export function angleLabel(e: Attempt) {
 }
 
 export function outcome(e: Attempt) {
+  if (e.status === 'precheck' || e.status === 'unattempted')
+    return states[e.status] + (e.reason && e.reason !== 'none' ? ' · ' + (reasons[e.reason] ?? e.reason) : '')
   if (e.status === 'incomplete') return '逐对明细缺失'
   if (e.phase === 'graph') return '仅图记录 · ' + states[e.status]
   const score =

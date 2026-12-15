@@ -21,12 +21,13 @@ import {
   PanelRightOpen,
   PanelRightClose,
 } from 'lucide-vue-next'
-import { clock, colors, states, type Attempt, type Dataset, type Layers } from './model'
+import { clock, colors, states, type Attempt, type Dataset, type Frame, type Layers } from './model'
 import { directions, selectAttempts, groupByFrame, triggerFrames } from './loops'
 import Scene from './Scene.vue'
 import Inspector from './Inspector.vue'
 import Analysis from './Analysis.vue'
-const props = defineProps<{ data: Dataset }>()
+const props = defineProps<{ data: Dataset; active: boolean }>()
+const emit = defineEmits<{ frame: [Frame] }>()
 const {
   frames,
   plugins: { loop_closure: plugin },
@@ -63,6 +64,7 @@ const enabled = ref(props.data.format !== 'tum' || events.length > 0),
   pointSize = ref(1.65),
   opacity = ref(0.78)
 const frame = computed(() => frames[cursor.value])
+watch(frame, (value) => emit('frame', value), { immediate: true })
 const attempts = computed(() => (enabled.value ? (byFrame.value.get(frame.value.id) ?? []) : []))
 const selected = computed(() => attempts.value.find((e) => e.id === choice.value) ?? attempts.value[0])
 const layers = reactive<Layers>({
@@ -182,7 +184,7 @@ watch(enabled, () => {
   compare.value = false
 })
 onUnmounted(pause)
-defineExpose({ capture: () => scene.value?.capture(), pause })
+defineExpose({ capture: () => scene.value?.capture(), pause, jump })
 </script>
 <template>
   <main :class="{ noLeft: !left, noRight: !right }">
@@ -196,7 +198,7 @@ defineExpose({ capture: () => scene.value?.capture(), pause })
         <div class="file" :title="data.directory">
           <div class="row">
             <i class="dot"></i><strong>{{ data.name }}</strong
-            ><span class="tag">{{ data.format === 'tum' ? 'TUM' : 'SLAM3D' }}</span>
+            ><span class="tag">{{ data.identity.algorithm }}</span>
           </div>
           <div class="sub">
             {{ frames.length.toLocaleString('en-US') }} 关键帧<span>·</span>{{ clock(duration) }}
@@ -311,6 +313,7 @@ defineExpose({ capture: () => scene.value?.capture(), pause })
           <PanelRightOpen />
         </button>
         <Scene
+          v-if="active"
           ref="scene"
           :data="data"
           :frame="frame"

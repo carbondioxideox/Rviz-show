@@ -1,6 +1,10 @@
-# SLAM Analyzer · v0.1.2
+# SLAM Analyzer · v0.2.0
 
-用于离线检查 SLAM3D 建图结果和不同算法输出的 TUM 轨迹的本地三维工作台。浏览器负责显示，Python 服务只读解析本机结果目录。无需启动 ROS、RViz 或重新运行建图。
+本机 SLAM 调试工作台，支持 ROS 2 SQLite 录包、SLAM3D 原生结果和其他建图算法的通用结果。浏览器展示各阶段证据，数据由本地服务只读读取。查看已保存的录包或结果无需 ROS 节点。
+
+- **录包**可按录制时间逐帧查看原始点云、点字段范围、IMU 曲线、静态 TF 和话题间隔。点云支持三维旋转、正交投影、按字段着色、筛选、点选和两点测距。消息头时间与包内相对时间分别显示。
+- **地图与回环**可浏览三维轨迹、逐帧点云、候选检索、匹配指标和约束历程。未检索、未尝试、配准前拒绝和匹配失败各有明确状态。
+- **阶段与配置**按传感器、预处理、去畸变、LIO、关键帧、回环、位姿图、地图、定位、重定位及融合展示证据。选择算法实际导出的阶段事件时可查看输入输出点云、指标与参数。原生运行日志有对应来源。历史包未保存的中间状态显示为未记录。
 
 ## 启动
 
@@ -13,6 +17,12 @@ cd slam-analyzer
 ```
 
 启动脚本创建项目虚拟环境，安装锁定的 Python 依赖，按需构建 Vue 前端并打开浏览器。默认监听 127.0.0.1:8765。可用 `./start.sh --no-browser` 关闭自动打开，或用 `./start.sh --port 0 /path/to/run` 启动另一个实例。前台运行时按 Ctrl+C 停止。
+
+## ROS 2 录包
+
+打开带有 metadata.yaml 和 db3 文件的已保存录包目录。每次索引最多 400 万条 SQLite 消息，逐帧按需解码。预览 PointCloud2、Imu 和 TFMessage 的 CDR1 消息。其他类型仍能统计数量和包内记录间隔。预览播放只移动查看时间，不发布 ROS 消息。
+
+点云坐标、距离和可见点数以采样后的当前帧为准。强度、环号、线号和雷达 ID 依赖消息中的对应字段。将已有建图结果的绝对路径逐行写入 `.local/related_runs` 后，工作台会根据各结果 `run.json` 的 `source_bag` 匹配录包，在录包页提供建图结果入口。
 
 ## 通用数据
 
@@ -53,6 +63,24 @@ run/
 .venv/bin/python -m adapters.export /path/to/run /path/to/new-directory --clouds
 ```
 
+### 接入其他算法的阶段数据
+
+通用 TUM 目录可增加 run.json 标注算法与运行版本。阶段明细放入 stages.jsonl，每一行是一条 JSON 事件。
+
+```json
+{"schema_version":1,"algorithm":"Your Mapper","version":"1.0","mode":"mapping"}
+```
+
+```jsonl
+{"stage":"preprocess","frame":0,"status":"observed","text":"过滤输入点","metrics":{"input_points":36240,"output_points":28101},"parameters":{"voxel_size_m":0.1},"coordinate_frame":"lidar","input_cloud":"000-input.pcd","output_cloud":"000-output.pcd"}
+```
+
+- stage 支持 input、preprocess、deskew、odometry、keyframe、retrieval、registration、graph、mapping、localization、relocalization 和 fusion。
+- frame 引用当前轨迹帧号。也可直接用 time_ms 提供该事件的传感器时间。时间为毫秒。status 支持 observed、passed、rejected、skipped、not_attempted、disabled 和 unknown。
+- metrics 和 parameters 以具名标量记录，将单位写入键名或说明。coordinate_frame 说明输入输出 PCD 共用的坐标系。input_cloud 与 output_cloud 使用 stage_clouds 下的相对路径。坐标系不同的输入和输出可以各自作为一条事件。
+- run.json 可以提供可选的 source_bag 本机录包路径。原生 SLAM3D 目录也支持这两份文件。阶段日志与导出附件来自具体运行，缺少数据时显示未记录。
+- 算法继续使用自身流程运行。工作台导入其实际输出。更换算法时以同一录包、坐标基准和时间口径采集两套证据。
+
 ## SLAM3D 原生输入
 
 在「打开目录」中选择一次运行的根目录。也可直接选择含 graph/graph.json 的地图目录。以下为可识别的布局。
@@ -66,10 +94,10 @@ run/
       graph/graph.json           # 必需，含 keyframe 节点和毫秒时间戳
       3D/global.pcd              # 可选
       frame_data/clouds/<ms>.pcd # 可选，按时间戳索引
-    SLAM_DATA/<map>/frame_data/clouds/<ms>.pcd
+  SLAM_DATA/<map>/frame_data/clouds/<ms>.pcd
 ```
 
-若有多幅地图，请选择具体地图并确认它与根目录的日志对应。使用单次运行、单轨迹结果。每个服务实例维护一份当前数据，多个标签页共用。只打开可信的本地目录。
+若有多幅地图，请选择具体地图并确认它与根目录的日志对应。使用单次运行、单轨迹结果。每个服务实例缓存最近打开的六个数据源，不同标签页可各自保持当前数据。只打开可信的本地目录。
 
 ## 回环方向与终端
 
@@ -78,6 +106,16 @@ run/
 3. 底部「回环终端」默认打开。点击青点或「上一处 / 下一处」在有记录的关键帧之间跳转。播放和拖动时随帧更新，上滚可看最近 12 个有配准记录的关键帧。点击行号核查原文。
 4. 终端按当前关键帧归集，展示完整主检批次计数和符合方向的逐对记录。在线补查、保存补查和后续约束历程单独标明。回看时显示的是已保存的结果，不能当作相同传感器时刻已经生效的约束。缺少日志不能证明没有检索。
 5. 需要只看有效约束时，在所选方向下点左栏「已生效」，或到「事件列表」按状态和阶段继续筛选。
+
+## 固定帧对回环实验
+
+打开建图结果，在顶部选「回环实验」，也可从「阶段与配置」的回环检索和配准进入。选择查询帧、历史目标和原运行记录。页面显示检索池、视场换帧、配准得分、失败原因和对应日志。
+
+有运行器的 SLAM3D 结果可修改粗重叠率下限、NDT 误差上限和精配准分数下限。每次点击「运行并比较」会按原配置和编辑后的阈值各运行一次。子图以目标雷达为坐标系，逐步显示初值、NDT 输出和精配准输出。两组视角联动。页面地址保留本机实验结果，刷新后可恢复比较。
+
+运行器读取保存的关键帧点云、位姿和配置。原运行分数取自日志。复跑分数取自本次实际配准。结果只到单对配准判定，回环仲裁、约束入图和地图优化仍由建图流程完成。已保存结果可能缺少原运行时的地面就绪状态和当前图快照。
+
+本机运行配置位于 `.local/loop_replay.json`。其中 `dataset`、`version` 指向已核验的原生结果，`home` 对应隔离容器的 `/replay`，原始运行只读挂载到 `/baseline`。`/replay/build` 保存 `run_loop_pair_replay`，`/replay/config` 保存对应的配置及参数资源，`/replay/jobs` 保存逐次实验。`frontend_up` 来自保存轨迹基准中的重力方向，`defaults` 用于预填界面。其他结果仍可检查其已记录的候选与配准数据。
 
 ## 全程概览
 
@@ -93,7 +131,7 @@ run/
 
 ## 适用范围
 
-原生适配器面向 SLAM3D graph 2.1 及其文本日志。无日志时仅展示图中边及 level，无法推断匹配过程。未输出逐对结果的尝试单列为明细缺失。补查未记录的门限保持为空。不同日志格式、交错的多次建图或多轨迹数据可能需要新适配器。当前读取 binary 和 binary_compressed PCD，每个文件及其解压结果上限 256 MiB，最多预览 45 万点。尚不读取原始 rosbag，也不做真值精度评估。
+原生适配器面向 SLAM3D graph 2.1 及其文本日志。无日志时仅展示图中边及 level，无法推断匹配过程。未输出逐对结果的尝试单列为明细缺失。补查未记录的门限保持为空。不同日志格式、交错的多次建图或多轨迹数据可能需要新适配器。当前读取 binary 和 binary_compressed PCD，每个文件及其解压结果上限 256 MiB，最多预览 45 万点。原始录包查看独立于建图结果。当前不做真值精度评估，也不由浏览器启动其他算法或修改正在运行的配置。
 
 ## 开发
 

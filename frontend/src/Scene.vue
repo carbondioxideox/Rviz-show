@@ -120,8 +120,8 @@ function clearClouds() {
   clouds.length = 0
   count.value = 0
 }
-async function fetchCloud(key: string) {
-  const res = await api(p.data.id + '/cloud/' + key)
+async function fetchCloud(key: string, signal?: AbortSignal) {
+  const res = await api(p.data.id + '/cloud/' + key, undefined, signal)
   return new Float32Array(await res.arrayBuffer())
 }
 function addCloud(array: Float32Array, frame?: Frame, color?: string) {
@@ -153,7 +153,11 @@ function addCloud(array: Float32Array, frame?: Frame, color?: string) {
   count.value += positions.count
 }
 let map: Float32Array | undefined
+let cloudRequest: AbortController | undefined
 async function load() {
+  cloudRequest?.abort()
+  const request = new AbortController()
+  cloudRequest = request
   const ticket = ++sequence
   clearClouds()
   problem.value = ''
@@ -164,12 +168,12 @@ async function load() {
       const from = p.data.frames.find((f) => f.id === p.selected!.old),
         to = p.frame
       if (!from?.cloud || !to.cloud) throw Error('缺少单帧点云')
-      const pair = await Promise.all([fetchCloud(String(from.id)), fetchCloud(String(to.id))])
+      const pair = await Promise.all([fetchCloud(String(from.id), request.signal), fetchCloud(String(to.id), request.signal)])
       if (ticket !== sequence) return
       addCloud(pair[0], from, '#ffad55')
       addCloud(pair[1], to, '#53ebf8')
     } else if (p.data.globalMap && p.layers.map) {
-      map ??= await fetchCloud('global')
+      map ??= await fetchCloud('global', request.signal)
       if (ticket !== sequence) return
       addCloud(map)
     }
@@ -480,6 +484,7 @@ watch(
 watch(() => [p.events, p.orientation, p.loggedOnly], schedule)
 watch(() => [p.frame, p.selected, p.enabled, p.layers, p.size, p.opacity], schedule, { deep: true })
 onBeforeUnmount(() => {
+  cloudRequest?.abort()
   disposed = true
   sequence++
   resize.disconnect()

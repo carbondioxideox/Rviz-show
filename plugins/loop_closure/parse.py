@@ -10,6 +10,7 @@ from plugins.loop_closure.summary import Overview
 PAIR = re.compile(r"\b(?:kf_)?pair=(\d+)\s*->\s*(\d+)")
 FIELDS = re.compile(r"(\w+)=([^,\s]+)")
 BATCH = re.compile(r"loop_candidates kf=(\d+) total=(\d+) entered=(\d+) accepted=(\d+)")
+TRACE = re.compile(r"\blc0529 (search|budget|match) ")
 EDGE = {
     "append arbitrated loop edge": "pending",
     "loop edge promoted to active": "active",
@@ -35,6 +36,20 @@ def analyze(recording: Recording):
     grouped = {}
     overview = Overview()
     trial_lines = defaultdict(list)
+    searches = {}
+    budgets = {}
+
+    def matching_metrics(fields, stages):
+        metrics = {}
+        hits, _, total = fields.get("hit", fields.get("precheck_hits", "")).partition("/")
+        if number(hits) is not None and (number(total) or 0) > 0:
+            metrics["precheck"] = number(fields.get("pre", fields.get("precheck_overlap_ratio")))
+        if any(key in stages for key in ("surfel", "normal_gated_surfel", "normal_gated_fast_gicp")):
+            for key, name in (("ov", "overlap"), ("pr", "precision"), ("p95", "p95")):
+                value = number(fields.get(key))
+                if value is not None:
+                    metrics[name] = value
+        return metrics
 
     def complete(pair, phase, n, fields, accepted):
         old, new = pair
@@ -49,11 +64,16 @@ def analyze(recording: Recording):
                 shifts.append(int(values["detected_target_kf"]))
                 heading = number(values.get("heading_diff_deg"))
                 center_distance = number(values.get("center_distance_after_m"))
-            if "loop_match pair=" in entry:
+            if "loop_match pair=" in entry and "stage" in values:
+                details = {
+                    key: value for key in ("valid", "dot", "rmse", "p95", "src", "tgt")
+                    if (value := number(values.get(key))) is not None
+                }
                 stages[values["stage"]] = {
                     "score": number(values.get("score")),
-                    "converged": values.get("converged") == "1",
+                    "converged": None if "converged" not in values else values["converged"] == "1",
                     "ms": number(values.get("time_ms")),
+                    "metrics": details,
                 }
         reason = fields.get("fail_reason", fields.get("reason", ""))
         score, _, gate = fields.get("score", fields.get("match_score", "")).partition(
@@ -76,6 +96,7 @@ def analyze(recording: Recording):
             "score": None if reason.startswith("ndt_") else number(score),
             "threshold": number(gate),
             "hit": fields.get("hit", fields.get("precheck_hits")),
+            "matchingMetrics": matching_metrics(fields, stages),
             "history": [],
         }
         events.append(event)
@@ -89,7 +110,62 @@ def analyze(recording: Recording):
         m = PAIR.search(line)
         pair = (int(m[1]), int(m[2])) if m else None
         batch = BATCH.search(line)
-        if batch:
+        trace = TRACE.search(line)
+        if trace and fields.get("source_kf", "").isdigit():
+            new = int(fields["source_kf"])
+            kind = trace[1]
+            if kind == "search":
+                keep = re.search(r"\bids=([0-9,]*)", line)
+                pool = re.search(r"\bpool=([0-9,]*)", line)
+                searches[new] = {
+                    "line": n,
+                    "status": fields.get("status", ""),
+                    "reason": fields.get("reason", ""),
+                    "eligible": number(fields.get("eligible")),
+                    "kept": number(fields.get("kept")),
+                    "ids": [int(v) for v in keep[1].split(",") if v] if keep else [],
+                    "pool": [int(v) for v in pool[1].split(",") if v] if pool else [],
+                }
+            elif kind == "budget":
+                index = number(fields.get("stop_at_index"))
+                if index is not None:
+                    budgets[new] = (index, fields.get("reason", ""), n)
+            elif fields.get("target", "").isdigit():
+                key = int(fields["target"]), new
+                result = fields.get("result")
+                reason = fields.get("reason", "")
+                if reason == DUP:
+                    if key in grouped:
+                        grouped[key]["duplicates"] += 1
+                        grouped[key]["lines"].append(n)
+                    return
+                entered = fields.get("entered") == "1"
+                score = number(fields.get("score")) if entered else None
+                event = complete(key, "online", n, {"reason": reason}, {
+                    "accept": True, "reject": False
+                }.get(result) if entered else None)
+                event["entered"] = entered
+                event["score"] = score
+                event["threshold"] = number(fields.get("threshold")) if score is not None else None
+                heading = number(fields.get("fov_deg"))
+                if heading is not None and 0 <= heading <= 180:
+                    event["heading"] = heading
+                event["onlineYaw"] = number(fields.get("yaw_deg"))
+                event["distance"] = number(fields.get("xy_m"))
+                event["heightDifference"] = number(fields.get("dz_m"))
+                event["traced"] = True
+                if new in searches:
+                    event["lines"].append(searches[new]["line"])
+                if not entered:
+                    event["status"] = "precheck" if result == "reject" else "unattempted"
+                    index = number(fields.get("index"))
+                    if result == "unresolved" and new in budgets and index is not None and index >= budgets[new][0]:
+                        _, event["reason"], budget_line = budgets[new]
+                        event["lines"].append(budget_line)
+                elif result not in ("accept", "reject"):
+                    event["status"] = "incomplete"
+                grouped[key] = event
+        elif batch:
             new, total, entered, accepted = map(int, batch.groups())
             batches[new] = {
                 "total": total,
@@ -125,8 +201,14 @@ def analyze(recording: Recording):
         elif pair and "candi pair=" in line:
             if fields.get("reason") == DUP:
                 if pair in grouped:
-                    grouped[pair]["duplicates"] += 1
+                    if not grouped[pair].get("traced"):
+                        grouped[pair]["duplicates"] += 1
                     grouped[pair]["lines"].append(n)
+            elif pair in grouped and grouped[pair].get("traced"):
+                event = grouped[pair]
+                event["lines"].append(n)
+                event["hit"] = fields.get("hit")
+                event["matchingMetrics"].update(matching_metrics(fields, event["stages"]))
             else:
                 grouped[pair] = complete(
                     pair, "online", n, fields, fields["result"] == "accept"
@@ -195,6 +277,9 @@ def analyze(recording: Recording):
                         "map saving to ",
                         "optimize finished, loops:",
                         "ndt_max_fitness=",
+                        "lc0529 search ",
+                        "lc0529 budget ",
+                        "lc0529 match ",
                     )
                 ):
                     read(n, line.rstrip())
@@ -241,6 +326,7 @@ def analyze(recording: Recording):
         if pair in recording.edges:
             passed[pair][-1]["level"] = recording.edges[pair]
     for i, e in enumerate(events):
+        e.pop("traced", None)
         e["id"] = i
         e["lines"].sort()
         a, b = frames.get(e["old"]), frames.get(e["new"])
@@ -249,5 +335,6 @@ def analyze(recording: Recording):
         "overview": overview.summarize(batches),
         "events": events,
         "batches": batches,
+        "searches": searches,
         "log": recording.log.name if recording.log else None,
     }, raw

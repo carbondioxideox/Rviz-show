@@ -8,7 +8,7 @@ from http.client import HTTPConnection, HTTPException
 
 import uvicorn
 
-from backend.server import OpenRequest, app, load
+import backend.server as server
 
 
 def running(port):
@@ -33,7 +33,7 @@ def main():
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
     if args.directory:
-        load(OpenRequest(path=args.directory))
+        server.default_path = args.directory
     with socket.socket() as sock:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
@@ -52,7 +52,7 @@ def main():
         print("SLAM Analyzer", url, flush=True)
         if not args.no_browser:
             threading.Timer(0.8, webbrowser.open, args=(url,)).start()
-        uvicorn.Server(uvicorn.Config(app, access_log=False)).run(sockets=[sock])
+        uvicorn.Server(uvicorn.Config(server.app, access_log=False)).run(sockets=[sock])
 
 
 if __name__ == "__main__":

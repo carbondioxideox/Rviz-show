@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   ArrowRight,
   ScrollText,
@@ -17,6 +17,7 @@ import {
   direction,
   colors,
   fmt,
+  api,
   type Attempt,
   type Frame,
   type Dataset,
@@ -39,8 +40,33 @@ const fine = computed(() => e.value?.stages.normal_gated_surfel ?? e.value?.stag
 const canCompare = computed(
   () => p.frame.cloud && p.data.frames.some((f) => f.id === e.value?.old && f.cloud),
 )
+const search = computed(() => p.data.plugins.loop_closure.searches?.[p.frame.id])
+const searchLog = ref('')
+watch(() => p.frame.id, () => (searchLog.value = ''))
+async function readSearch() {
+  const id = p.frame.id
+  try {
+    const {n, text} = await (await api(p.data.id + '/search/' + id)).json()
+    if (p.frame.id === id) searchLog.value = 'L' + n + '  ' + text
+  } catch (error) {
+    if (p.frame.id === id) searchLog.value = String(error)
+  }
+}
 </script>
 <template>
+  <section v-if="search && enabled">
+    <div class="row title">候选检索</div>
+    <div v-if="search.status === 'skipped'" class="flow">跳过检索 · {{ reasons[search.reason] ?? search.reason }}</div>
+    <div v-else-if="search.status === 'empty'" class="flow">检索完成，候选为空</div>
+    <div v-else class="flow">候选池 {{ search.eligible ?? '—' }} · 保留 {{ search.kept ?? '—' }}</div>
+    <div v-if="search.ids.length" class="flow">保留 KF {{ search.ids.join('、') }}</div>
+    <details v-if="search.pool.length">
+      <summary class="muted">查看完整初筛池</summary>
+      <div class="flow" style="overflow-wrap:anywhere">{{ search.pool.join('、') }}</div>
+    </details>
+    <button class="button" @click="readSearch">检索日志 L{{ search.line }}</button>
+    <pre v-if="searchLog" class="inspector-log">{{ searchLog }}</pre>
+  </section>
   <template v-if="e">
     <section class="pair">
       <div class="row">
@@ -105,11 +131,17 @@ const canCompare = computed(
       <div class="metric">
         <span>NDT fitness</span><code>{{ fmt(e.stages.ndt?.score) }}</code>
       </div>
-      <div class="score">
+      <div v-if="e.distance != null" class="metric"><span>匹配时水平距离</span><code>{{ fmt(e.distance) }} m</code></div>
+      <div v-if="e.heightDifference != null" class="metric"><span>匹配时高度差</span><code>{{ fmt(e.heightDifference) }} m</code></div>
+      <div v-if="e.onlineYaw != null" class="metric"><span>匹配时航向差</span><code>{{ fmt(e.onlineYaw, 2) }}°</code></div>
+      <div v-if="fine?.metrics?.valid != null" class="metric"><span>细配准有效对应</span><code>{{ fmt(fine.metrics.valid * 100, 1) }}%</code></div>
+      <div v-if="fine?.metrics?.rmse != null" class="metric"><span>点面 RMSE</span><code>{{ fmt(fine.metrics.rmse) }} m</code></div>
+      <div v-if="fine?.ms != null" class="metric"><span>细配准耗时</span><code>{{ fmt(fine.ms, 1) }} ms</code></div>
+      <div v-if="e.score != null" class="score">
         <div class="row">
           匹配得分
           <div class="grow"></div>
-          <strong :style="{ color: colors[e.status] }">{{ fmt(e.score) }}</strong><span>
+          <strong :style="{ color: colors[e.status] }">{{ fmt(e.score, 5) }}</strong><span>
             / {{ fmt(e.threshold) }}</span
           >
         </div>
@@ -130,6 +162,7 @@ const canCompare = computed(
           <small>1</small>
         </div>
       </div>
+      <div v-else class="flow">{{ e.entered === false ? '无精配准得分，未进入 NDT' : '无精配准得分记录' }}</div>
     </section>
     <section class="process">
       <div class="row title"><GitBranch />检测过程</div>

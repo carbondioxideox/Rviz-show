@@ -2,7 +2,7 @@
 import { computed, ref, watch, nextTick } from 'vue'
 import { ChevronLeft, ChevronRight, ScrollText } from 'lucide-vue-next'
 import { angleLabel, outcome, progression, trace } from './loops'
-import { clock, colors, phases, type Frame, type Dataset, type Attempt } from './model'
+import { clock, colors, phases, reasons, type Frame, type Dataset, type Attempt } from './model'
 const p = defineProps<{
   data: Dataset
   frame: Frame
@@ -24,6 +24,9 @@ const recent = computed(() =>
   prior.value.slice(-12).flatMap((f) => (p.groups.get(f.id) ?? []).map((e) => ({ f, e }))),
 )
 const noEvent = computed(() => {
+  const search=plugin.searches?.[p.frame.id]
+  if (search?.status === 'skipped') return '跳过候选检索 · ' + (reasons[search.reason] ?? search.reason)
+  if (search?.status === 'empty') return '候选检索完成 · 没有保留候选'
   if (p.data.format === 'tum')
     return plugin.events.some((e) => e.new === p.frame.id)
       ? '本帧记录已被筛选。'
@@ -31,6 +34,7 @@ const noEvent = computed(() => {
   if (!plugin.log) return '未载入运行日志，无法判断是否触发主检。'
   if (plugin.events.some((e) => e.new === p.frame.id)) return '本帧有记录，当前方向或来源筛选未命中。'
   if (batch.value) return '本帧仅有批次汇总，缺少配准明细。'
+  if (search?.status === 'selected') return '已有入选候选，该筛选下未见逐对结果。'
   return '本帧未见主检记录，无法确认是否执行了检索。'
 })
 watch(

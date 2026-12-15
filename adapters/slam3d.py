@@ -24,6 +24,7 @@ def load(directory: str) -> Recording:
     data = json.loads(graph.read_bytes())
     cloud_dirs = [
         folder / "frame_data/clouds",
+        root / "SLAM_DATA" / folder.name / "frame_data/clouds",
         root / "maps/SLAM_DATA" / folder.name / "frame_data/clouds",
     ]
     frames, clouds, seen = [], {}, set()
